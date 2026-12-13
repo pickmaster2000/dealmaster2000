@@ -20,3 +20,13 @@ test('catalog exact barcode and no fabricated price',async()=>{
  assert.equal(r[0].barcodeMatched,true);assert.equal(r[0].price,null);
  assert.deepEqual(await lookupFoodBarcode('not a barcode'),[]);
 });
+
+import {modelEvidence,rankOffers} from './ranking.mjs';
+test('model token match does not match longer variants',()=>{
+ assert.equal(modelEvidence('Camera ABC-123 kit','ABC123'),'model-token-match');
+ assert.equal(modelEvidence('Camera ABC-1234','ABC123'),'unconfirmed');
+});
+test('ranking never assumes unknown tax or unverified coupons',()=>{
+ const r=rankOffers([{title:'A',price:10,shipping:0,tax:null},{title:'B',price:20,shipping:0,tax:2,discount:10,couponVerified:false}],{budget:21});
+ assert.equal(r[0].deliveredTotal,22);assert.equal(r[0].budgetStatus,'over');assert.equal(r[1].deliveredTotal,null);
+});
