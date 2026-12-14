@@ -20,7 +20,25 @@ async function identifyBarcode(q){
  }catch{if(seq===catalogSequence)$('catalogStatus').textContent='Catalog lookup unavailable. Continue with retailer searches.'}
 }
 $('search').addEventListener('submit',()=>identifyBarcode($('query').value.trim()));
-function render(){offers.sort((a,b)=>(a.total??Infinity)-(b.total??Infinity)||a.price-b.price);$('rows').replaceChildren();offers.forEach((o,i)=>{const tr=document.createElement('tr');for(const v of [o.seller,[o.model||"Unspecified",o.condition||"Unknown"].join(" / "),money(o.price),money(o.shipping),money(o.tax),money(o.discount),o.code,money(o.total)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td'),btn=document.createElement('button');btn.textContent='Remove';btn.className='secondary';btn.onclick=()=>{offers.splice(i,1);render()};if(o.url&&/^https?:\/\//i.test(o.url)){const a=document.createElement('a');a.href=o.url;a.textContent='Source';a.target='_blank';a.rel='noopener noreferrer';td.append(a,document.createTextNode(' '))}td.append(btn);tr.append(td);$('rows').append(tr)});$('best').textContent=offers.length&&offers[0].total!==null?'Lowest entered total (verify matching model and condition): '+money(offers[0].total)+' at '+offers[0].seller:'';try{localStorage.setItem('dm-offers',JSON.stringify(offers))}catch{}}
+// Rank only explicitly identified, same-condition offers with complete costs.
+function comparisonSummary(items){
+ const groups=new Map();
+ for(const o of items){
+  const model=(o.model||'').trim().toUpperCase();
+  if(!model||!['New','Used','Refurbished'].includes(o.condition)||!Number.isFinite(o.total))continue;
+  const key=JSON.stringify([model,o.condition]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(o);
+ }
+ const summaries=[];
+ for(const group of groups.values()){
+  if(group.length<2)continue;
+  const winner=group.reduce((a,b)=>a.total<=b.total?a:b);
+  summaries.push(winner.model+' / '+winner.condition+': lowest entered complete total '+money(winner.total)+' at '+winner.seller);
+ }
+ return summaries.join(' | ')||(items.length?'No comparable pair with matching model, known condition and complete costs.':'');
+}
+function render(){offers.sort((a,b)=>(a.total??Infinity)-(b.total??Infinity)||a.price-b.price);$('rows').replaceChildren();offers.forEach((o,i)=>{const tr=document.createElement('tr');for(const v of [o.seller,[o.model||"Unspecified",o.condition||"Unknown"].join(" / "),money(o.price),money(o.shipping),money(o.tax),money(o.discount),o.code,money(o.total)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td'),btn=document.createElement('button');btn.textContent='Remove';btn.className='secondary';btn.onclick=()=>{offers.splice(i,1);render()};if(o.url&&/^https?:\/\//i.test(o.url)){const a=document.createElement('a');a.href=o.url;a.textContent='Source';a.target='_blank';a.rel='noopener noreferrer';td.append(a,document.createTextNode(' '))}td.append(btn);tr.append(td);$('rows').append(tr)});$('best').textContent=comparisonSummary(offers);try{localStorage.setItem('dm-offers',JSON.stringify(offers))}catch{}}
 $('offer').onsubmit=e=>{e.preventDefault();const o={seller:$('seller').value,code:$('code').value,model:$('model').value.trim(),condition:$('condition').value,url:$('offerUrl').value};for(const k of ['price','shipping','tax','discount'])o[k]=$(k).value===''?null:Math.round(Number($(k).value)*100);o.total=o.shipping===null||o.tax===null?null:o.price+o.shipping+o.tax-o.discount;if(o.total!==null&&o.total<0){alert('Discount cannot exceed the total.');return}offers.push(o);e.target.reset();render()};$('clear').onclick=()=>{if(confirm('Clear all saved offers?')){offers=[];render()}};render();
 $('ai').onclick=()=>{const q=$('query').value.trim();if(!q){$('query').focus();return}const prompt='Research this purchase: '+q+'\nDelivery ZIP: '+($('zip').value||'not specified')+'\nBudget: '+($('budget').value||'not specified')+'\nSearch reputable retailers and specialty stores. Match exact model and condition. Compare item price, shipping, tax if known, coupon codes and eligibility, total delivered price, stock and delivery. Mark unknown costs and unverified coupons. Link to sources and independent customer and YouTube reviews. Explain common defects, warranty and returns. Recommend lowest confirmed total and best overall value. Do not invent prices or reviews.';window.open('https://chatgpt.com/?q='+enc(prompt),'_blank','noopener,noreferrer')};
 </script></html>
